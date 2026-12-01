@@ -12,11 +12,12 @@ def test_version():
     assert "ouchn-course-helper 0.1.0" in out.stdout
 
 
-def test_runs():
+def test_help_lists_modes():
     out = subprocess.run(
-        [sys.executable, "-m", "ouchn_helper"],
+        [sys.executable, "-m", "ouchn_helper", "--help"],
         check=True,
         capture_output=True,
         text=True,
     )
-    assert "就绪" in out.stdout
+    assert "--cli" in out.stdout
+    assert "--login" in out.stdout

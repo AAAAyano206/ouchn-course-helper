@@ -6,3 +6,11 @@ dist/
 build/
 *.egg-info/
 .DS_Store
+
+# 运行时本地数据（绝不能进仓库）
+settings.json
+dump/
+profile/
+*.log
+crash*.log
+.env
