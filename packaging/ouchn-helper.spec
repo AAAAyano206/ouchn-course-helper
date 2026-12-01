@@ -9,7 +9,14 @@
 浏览器内核不打包：程序优先使用系统自带的 Edge / Chrome。
 """
 
+from pathlib import Path
+
 from PyInstaller.utils.hooks import collect_all
+
+# PyInstaller 以 spec 文件所在目录为相对路径基准，这里统一转成绝对路径，
+# 否则在不同 cwd 下会拼出 packaging/packaging/entry.py 这种路径。
+SPEC_DIR = Path(SPECPATH)
+PROJECT_ROOT = SPEC_DIR.parent
 
 datas = []
 binaries = []
@@ -29,8 +36,8 @@ hiddenimports += kr_hidden
 hiddenimports += ["keyring.backends.Windows"]
 
 a = Analysis(
-    ["packaging/entry.py"],
-    pathex=["."],
+    [str(SPEC_DIR / "entry.py")],
+    pathex=[str(PROJECT_ROOT)],
     binaries=binaries,
     datas=datas,
     hiddenimports=hiddenimports,

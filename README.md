@@ -1,14 +1,12 @@
 # ouchn-course-helper
 
+国家开放大学实验学院（syxy.ouchn.cn）网课进度助手：**安全登录、进度汇总、自动播放辅助**。它用真实浏览器登录你自己的账号，把每门课的真实进度整理成一张表；需要时按顺序播放已学过的视频——不伪造任何观看记录，也不替你答题。
+
 <p align="center">
   <a href="https://github.com/AAAAyano206/ouchn-course-helper/actions/workflows/test.yml"><img alt="test" src="https://github.com/AAAAyano206/ouchn-course-helper/actions/workflows/test.yml/badge.svg"></a>
   <a href="https://github.com/AAAAyano206/ouchn-course-helper/actions/workflows/release.yml"><img alt="release" src="https://img.shields.io/github/v/release/AAAAyano206/ouchn-course-helper"></a>
   <a href="https://github.com/AAAAyano206/ouchn-course-helper/blob/main/LICENSE"><img alt="license" src="https://img.shields.io/github/license/AAAAyano206/ouchn-course-helper"></a>
 </p>
-
-国家开放大学实验学院（syxy.ouchn.cn）网课进度助手：**安全登录、进度汇总、自动播放辅助**。
-
-它不是一个「刷课脚本」。它用真实浏览器登录你的账号，把每门课的**真实进度**整理成一张表，需要时帮你把**已经学过的视频**按顺序播完——但不伪造任何观看记录，也不替你答题。
 
 > 只做自己账号的正常学习辅助。使用前请确认你所在教学点的规定，风险自负。
 
@@ -20,27 +18,42 @@
 - **自动播放辅助**：按顺序播放章节，遇到验证码、弹题、人脸核验就停并把控制权交还给你
 - **开箱即用的 exe**：Release 里带 Windows 打包版，不用装 Python
 
-## 下载使用（Windows）
+## 安装
+
+### Windows 一键版（推荐）
 
 1. 到 [Releases](https://github.com/AAAAyano206/ouchn-course-helper/releases) 下载 `ouchn-course-helper-windows-x64.zip`
-2. 解压到任意目录（**不要放在只读目录或压缩包里直接双击**）
+2. 解压到任意目录（**不要放在只读目录，也不要在压缩包里直接双击**）
 3. 双击 `ouchn-course-helper.exe`
-4. 在「账号」「密码」里填写，勾选「记住密码」后点「程序内登录」
-5. 在打开的浏览器窗口里完成滑块/验证码，登录成功后程序会自动刷新课程进度
 
-> 首次启动会调用系统自带的 Edge 浏览器，Windows 10/11 默认就有。如果提示找不到浏览器，请看下面的常见问题。
+Windows 10/11 自带 Edge，程序会直接调用它，不需要额外装浏览器。
 
-详细步骤（含图文说明）见 [docs/使用说明.md](docs/使用说明.md)。
-
-## 从源码运行
+### 从源码安装
 
 ```bash
+git clone git@github.com:AAAAyano206/ouchn-course-helper.git
+cd ouchn-course-helper
 uv venv .venv && uv pip install -e ".[dev]"
-.venv/bin/python -m ouchn_helper          # 图形界面
-.venv/bin/python -m ouchn_helper --cli    # 命令行
 ```
 
 需要本机有 Edge 或 Chrome；没有的话先 `playwright install chromium` 装一个。
+
+## 使用
+
+### 图形界面
+
+```bash
+.venv/bin/python -m ouchn_helper
+```
+
+或者在 Windows 上双击 exe。
+
+1. 在「账号」「密码」里填写，勾选「记住密码」，点 **「程序内登录」**
+2. 浏览器窗口里完成滑块/验证码，登录成功后程序自动刷新课程进度
+3. 课程列表显示课程名、完成百分比、详情
+4. 点「导出 CSV」或「导出 Markdown」保存报告
+
+详细步骤（含常见故障）见 [docs/使用说明.md](docs/使用说明.md)。
 
 ### 命令行
 
@@ -72,7 +85,7 @@ ouchn-course-helper --cli --login manual --autoplay
 | 密码 | 系统钥匙串（Windows 凭据管理器） | 仅在勾选「记住密码」时保存，可随时在系统设置里删除 |
 | 登录态 | `%APPDATA%\ouchn-course-helper\profile\` | 浏览器 cookie，删掉即退出登录 |
 | 设置 | `%APPDATA%\ouchn-course-helper\settings.json` | 不含密码 |
-| 页面快照 | `%APPDATA%\ouchn-course-helper\dump\` | 仅在解析失败时生成，用于排查问题，不发给我之外的任何人 |
+| 页面快照 | `%APPDATA%\ouchn-course-helper\dump\` | 仅在解析失败时生成，用于排查问题 |
 
 本工具没有服务器，不会上传任何学习数据。想彻底清理，删掉 `%APPDATA%\ouchn-course-helper` 整个目录即可。
 
