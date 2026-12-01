@@ -36,6 +36,8 @@
 
 ## 安装
 
+> 已经下好了？直接看 **[使用说明](docs/使用说明.md)** 的第一节。
+
 ### Windows 一键版（推荐）
 
 到 [Releases](https://github.com/AAAAyano206/ouchn-course-helper/releases) 下载 `ouchn-course-helper-windows-x64.zip`，解压到任意目录，双击 `ouchn-course-helper.exe`。
@@ -55,6 +57,8 @@ pip install -e .
 登录那一步需要浏览器：装好依赖后运行一次 `playwright install chromium`。
 
 ## 快速开始
+
+> 第一次用？详细步骤在 **[使用说明](docs/使用说明.md)**。
 
 1. 打开程序（双击 exe，或命令行 `ouchn-course-helper`）。
 2. 填学号密码 → 点「程序内登录」；弹出的浏览器窗口里**你自己**完成滑块验证码，然后点「登录」。
