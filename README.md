@@ -10,7 +10,9 @@
   <a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/license-MIT-green"></a>
 </p>
 
-![界面预览](docs/images/gui.png)
+<p align="center">
+  <img src="screenshot.png" alt="界面预览" width="760">
+</p>
 
 ## 这个工具做什么
 
