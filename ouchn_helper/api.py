@@ -121,8 +121,15 @@ class OuchnAPI:
             with urllib.request.urlopen(req, timeout=self.timeout) as resp:
                 payload = resp.read().decode("utf-8", "replace")
         except urllib.error.HTTPError as exc:
-            body = exc.read().decode("utf-8", "replace")[:200]
-            raise APIError("接口 %s 返回 HTTP %s：%s" % (path, exc.code, body)) from exc
+            body = exc.read().decode("utf-8", "replace")
+            message = ""
+            try:
+                message = (json.loads(body) or {}).get("msg") or ""
+            except ValueError:
+                message = ""
+            if message:
+                raise APIError("接口 %s：%s" % (path, message)) from exc
+            raise APIError("接口 %s 返回 HTTP %s：%s" % (path, exc.code, body[:200])) from exc
         except urllib.error.URLError as exc:
             raise APIError("连不上学生空间：%s" % (exc.reason,)) from exc
         try:
@@ -173,3 +180,22 @@ class OuchnAPI:
                 break
             page += 1
         return out
+
+    def live_url(self, lesson_id: str) -> str:
+        """取这节课的直播地址（保利威等第三方直播间的直链）。"""
+        data = self.get(
+            "/api/teaching/liveClassStudents/studentSpace/liveLessons/%s/liveUrl" % lesson_id
+        )
+        if not isinstance(data, str) or not data:
+            raise APIError("没有拿到直播地址")
+        return data
+
+    def playback_url(self, lesson_id: str) -> str:
+        """取这节课的回放地址；直播还没结束时平台会拒绝。"""
+        data = self.get(
+            "/api/teaching/liveClassStudents/studentSpace/liveLessons/%s/playbackUrl"
+            % lesson_id
+        )
+        if not isinstance(data, str) or not data:
+            raise APIError("没有拿到回放地址")
+        return data

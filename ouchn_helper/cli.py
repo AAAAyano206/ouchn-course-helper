@@ -12,7 +12,8 @@ import sys
 from pathlib import Path
 from typing import Optional
 
-from . import __version__, config, credentials, login, player, progress, portal
+from . import __version__, config, credentials, login, player, progress, portal, session_store
+from .api import OuchnAPI
 from .browser import BrowserError, BrowserSession
 
 log = logging.getLogger(__name__)
@@ -56,13 +57,16 @@ def _run_cli(args: argparse.Namespace) -> int:
             print("已导出：%s" % target)
 
         if args.autoplay:
-            url = args.course_url or (snapshot.courses[0].url if snapshot.courses else "")
-            if not url:
-                print("自动翻章需要一门课的链接：先成功解析课程，或加 --course-url", file=sys.stderr)
+            token = session_store.load_token()
+            if not token:
+                print("需要先登录一次：ouchn-course-helper --cli --login form", file=sys.stderr)
                 return 2
-            print("开始自动翻章（实验性）：%s" % url)
-            result = player.autoplay(session, url, on_log=lambda m: print("·", m))
-            print("翻章结束：%s（推进 %d 节）" % (result.reason, result.advanced))
+            print("开始半自动连播（B 方案）：系统浏览器会依次打开未完成的课")
+            result = player.autoplay(OuchnAPI(token), on_log=lambda m: print("·", m))
+            print(
+                "连播结束：打开 %d 节，完成 %d 节，跳过 %d 节，出错 %d 条"
+                % (len(result.opened), len(result.finished), len(result.skipped), len(result.errors))
+            )
 
         return 0 if snapshot.courses else 2
     except BrowserError as exc:

@@ -47,6 +47,10 @@ class Worker(threading.Thread):
     def log(self, message: str) -> None:
         self.emit(("log", message))
 
+    def is_stopping(self) -> bool:
+        """给连播这类长任务用：用户点了关闭就提前收手。"""
+        return self._stopping
+
     # 工作线程
     def run(self) -> None:
         while True:
@@ -150,7 +154,7 @@ class App(tk.Tk):
         ttk.Button(toolbar, text="刷新进度", command=self.on_refresh).pack(side="left")
         ttk.Button(toolbar, text="导出 CSV", command=lambda: self.on_export("csv")).pack(side="left", padx=8)
         ttk.Button(toolbar, text="导出 Markdown", command=lambda: self.on_export("md")).pack(side="left")
-        ttk.Button(toolbar, text="实验性：自动翻章", command=self.on_autoplay).pack(side="right")
+        ttk.Button(toolbar, text="B · 半自动连播", command=self.on_autoplay).pack(side="right")
 
         columns = ("title", "status", "watch", "detail")
         self.tree = ttk.Treeview(course_frame, columns=columns, show="headings", height=12)
@@ -325,38 +329,44 @@ class App(tk.Tk):
         self._append_log("已导出：%s" % target)
 
     def on_autoplay(self) -> None:
+        """B 方案：半自动连播。只负责「打开」，不伪造进度。"""
+        token = session_store.load_token()
+        if not token:
+            messagebox.showinfo("还没登录", "先点「程序内登录」登录一次，再回来连播。")
+            return
         if not self.snapshot or not self.snapshot.courses:
-            messagebox.showinfo("还没有数据", "先登录并刷新课程列表。")
+            messagebox.showinfo("还没有数据", "先点「刷新进度」把课程读出来。")
             return
-        selected = self.tree.selection()
-        if not selected:
-            messagebox.showinfo("选一门课", "在列表里选中一门课，再点自动翻章。")
-            return
-        values = self.tree.item(selected[0], "values")
-        course_url = ""
-        index = self.tree.index(selected[0])
-        if 0 <= index < len(self.snapshot.courses):
-            course_url = self.snapshot.courses[index].url
-        if not course_url:
-            messagebox.showinfo("缺少链接", "这门课没解析到链接，没法自动翻章。")
+        pending = [c for c in self.snapshot.courses if not c.finished]
+        if not pending:
+            messagebox.showinfo("都完成了", "当前没有未完成的课。")
             return
         confirmed = messagebox.askyesno(
-            "实验性功能",
-            "自动翻章只会帮你点「下一节」，不会伪造观看进度。\n"
-            "平台若判定为无效观看，本工具不负责。\n\n要继续吗？",
+            "B · 半自动连播",
+            "本喵会依次用系统浏览器打开 %d 节未完成课程：\n"
+            "· 直播当天 / 直播中 → 打开直播间\n"
+            "· 直播结束后 → 打开回放\n"
+            "· 一节变成「已完成」后自动打开下一节\n\n"
+            "不会伪造进度，也不代替你听课。要继续吗？" % len(pending),
         )
         if not confirmed:
             return
 
         def job() -> None:
-            session = self.worker.ensure_session()
+            api = OuchnAPI(token)
             result = player.autoplay(
-                session,
-                course_url,
+                api,
                 on_log=self.worker.log,
-                seconds_between=self.settings.autoplay_seconds_between,
+                should_stop=lambda: self.worker.is_stopping(),
+                poll_seconds=max(30, int(self.settings.autoplay_seconds_between)),
             )
-            self.worker.log("自动翻章结束：%s（推进 %d 节）" % (result.reason, result.advanced))
+            if result.stopped:
+                self.worker.log("连播已停止")
+            else:
+                self.worker.log(
+                    "连播结束：打开 %d 节，完成 %d 节，出错 %d 条"
+                    % (len(result.opened), len(result.finished), len(result.errors))
+                )
 
         self.worker.submit(job)
 

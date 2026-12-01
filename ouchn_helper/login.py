@@ -208,6 +208,7 @@ def login_with_form(
     state = wait_for_login(page, session.context, timeout=timeout)
     if state.logged_in:
         session_store.persist_from_session(session, account)
+        session.save_state()
     log_fn(state.message)
     return state
 
@@ -223,7 +224,8 @@ def login_manual(
     log_fn("请在这个浏览器窗口里手动登录（账号密码、滑块都由你来）")
     state = wait_for_login(page, session.context, timeout=timeout)
     if state.logged_in:
-        session_store.persist_from_session(session, account)
+        session_store.persist_from_session(session)
+        session.save_state()
     log_fn(state.message)
     return state
 
