@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "ouchn-course-helper"
-version = "0.1.0"
+version = "0.1.1"
 description = "国家开放大学实验学院网课进度助手：安全登录、进度汇总、自动播放辅助"
 readme = "README.md"
 requires-python = ">=3.9"

@@ -14,3 +14,4 @@ profile/
 *.log
 crash*.log
 .env
+.recon/

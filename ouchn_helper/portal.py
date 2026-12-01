@@ -18,7 +18,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, List, Optional
 
-from . import config
+from . import config, session_store
+from .api import APIError
 from .endpoints import LMS_BASE, LMS_LOGIN, PORTAL_BASE, STUDENT_SPACE
 
 log = logging.getLogger(__name__)
@@ -55,11 +56,22 @@ class Course:
     progress: Optional[float] = None  # 0-100
     detail: str = ""
     source: str = ""
+    status: str = ""  # 平台给出的完成状态，如「未完成」「已完成」
+    watch: str = ""  # 观看时长，如「0分钟」
 
     def percent_text(self) -> str:
+        if self.status:
+            return self.status
         if self.progress is None:
             return "未知"
         return "%.0f%%" % self.progress
+
+    @property
+    def finished(self) -> bool:
+        if self.progress is not None and self.progress >= 100:
+            return True
+        text = (self.status or "") + (self.watch or "")
+        return "已完成" in text or "已看完" in text
 
 
 @dataclass
@@ -168,13 +180,56 @@ def dump_page(page, name: str) -> str:
         return ""
 
 
-def fetch_courses(
-    session,
+def fetch_courses_via_api(token: str, on_log: Optional[Callable[[str], None]] = None) -> List[Course]:
+    """用 token 调学生空间接口，把直播课转成 Course 列表。"""
+    log_fn = on_log or (lambda _m: None)
+    from .api import OuchnAPI  # 延迟导入，避免无网络依赖时导入失败
+
+    api = OuchnAPI(token)
+    lessons = api.live_lessons()
+    log_fn("接口返回 %d 节直播课" % len(lessons))
+    courses: List[Course] = []
+    for lesson in lessons:
+        detail_bits = [lesson.lesson_name, lesson.teacher, lesson.start_time]
+        courses.append(
+            Course(
+                title=lesson.course_name or lesson.live_class_name,
+                url="",
+                progress=None,
+                detail=" · ".join([b for b in detail_bits if b]),
+                source="直播课",
+                status=lesson.completion_status,
+                watch=lesson.completion_degree,
+            )
+        )
+    return courses
+
+
+def fetch_courses_via_api_placeholder() -> None:
+    """占位，保持函数顺序稳定。"""
+
+
+def fetch_courses(  # noqa: PLR0913
+    session=None,
+    token: str = "",
     on_log: Optional[Callable[[str], None]] = None,
     dump_html: bool = True,
 ) -> CourseSnapshot:
-    """依次尝试候选地址，返回第一个抓到的课程列表。"""
+    """优先用接口读直播课；拿不到再退回页面解析。"""
     log_fn = on_log or (lambda _m: None)
+    token = token or session_store.load_token()
+    if token:
+        try:
+            courses = fetch_courses_via_api(token, on_log=log_fn)
+            log_fn("接口读取成功：%d 节课（直播课）" % len(courses))
+            return CourseSnapshot(courses=courses, checked_url="api:liveLessons")
+        except APIError as exc:
+            log_fn("接口读取失败：%s" % exc)
+    else:
+        log_fn("本地还没有登录态，先登录一次")
+    if session is None:
+        return CourseSnapshot(error="没有可用登录态，请先点「登录」")
+
     last_error = ""
     for url in CANDIDATE_COURSE_URLS:
         try:

@@ -16,19 +16,17 @@ class Summary:
     total: int = 0
     with_progress: int = 0
     finished: int = 0
+    unfinished: int = 0
     average: Optional[float] = None
     generated_at: str = field(default_factory=lambda: time.strftime("%Y-%m-%d %H:%M:%S"))
 
     def as_text(self) -> str:
         if self.total == 0:
             return "没有课程数据。"
-        avg = "未知" if self.average is None else "%.1f%%" % self.average
-        return "共 %d 门课，其中 %d 门已显示进度，%d 门已完成，平均进度 %s" % (
-            self.total,
-            self.with_progress,
-            self.finished,
-            avg,
-        )
+        head = "共 %d 门课：已完成 %d，未完成 %d" % (self.total, self.finished, self.unfinished)
+        if self.with_progress:
+            head += "，平均进度 %.1f%%" % (self.average or 0.0)
+        return head
 
 
 def summarize(courses: Iterable[Course]) -> Summary:
@@ -36,10 +34,12 @@ def summarize(courses: Iterable[Course]) -> Summary:
     if not courses:
         return Summary()
     values = [c.progress for c in courses if c.progress is not None]
+    done = sum(1 for c in courses if c.finished)
     return Summary(
         total=len(courses),
         with_progress=len(values),
-        finished=sum(1 for v in values if v >= 100),
+        finished=done,
+        unfinished=len(courses) - done,
         average=(sum(values) / len(values)) if values else None,
     )
 
@@ -77,12 +77,13 @@ def export_csv(snapshot: CourseSnapshot, directory: Optional[Path] = None) -> Pa
     target = directory / ("course-progress-%s.csv" % time.strftime("%Y%m%d-%H%M%S"))
     with target.open("w", newline="", encoding="utf-8-sig") as handle:
         writer = csv.writer(handle)
-        writer.writerow(["课程名称", "进度", "完成百分比", "链接", "备注"])
+        writer.writerow(["课程名称", "状态", "观看时长", "完成百分比", "链接", "备注"])
         for course in snapshot.courses:
             writer.writerow(
                 [
                     course.title,
-                    course.percent_text(),
+                    course.status or course.percent_text(),
+                    course.watch,
                     "" if course.progress is None else course.progress,
                     course.url,
                     course.detail,

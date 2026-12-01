@@ -9,7 +9,9 @@ Windows 10/11 自带 Edge，所以 `channel="msedge"` 是最省事的默认值�
 from __future__ import annotations
 
 import contextlib
+import json
 import logging
+from pathlib import Path
 from typing import Callable, Optional
 
 from . import config
@@ -74,6 +76,7 @@ class BrowserSession:
                 self._context = self._launch(channel)
                 self.channel_used = channel or "chromium"
                 self._log("浏览器已启动：%s" % (channel or "Playwright 自带 Chromium"))
+                self.restore_state()
                 return
             except Exception as exc:  # noqa: BLE001 - 逐个渠道尝试
                 errors.append("%s: %s" % (channel or "chromium", exc))
@@ -116,8 +119,57 @@ class BrowserSession:
         page.goto(url, wait_until="domcontentloaded", timeout=60000)
         return page
 
+    # ------------------------------------------------------------------ 登录态持久化
+    def _state_path(self) -> Path:
+        return config.app_dir() / "storage_state.json"
+
+    def save_state(self) -> bool:
+        """把当前登录态（cookie + localStorage）落盘，重启后可恢复。
+
+        `launch_persistent_context` 的 profile 在进程被强杀时经常丢 cookie，
+        所以额外存一份 storage_state（600 权限）做兜底。
+        """
+        if self._context is None:
+            return False
+        try:
+            state = self._context.storage_state()
+        except Exception:  # noqa: BLE001 - 页面正在跳转时可能失败
+            return False
+        if not state or not state.get("cookies"):
+            return False
+        path = self._state_path()
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(json.dumps(state, ensure_ascii=False, indent=1), encoding="utf-8")
+            with contextlib.suppress(Exception):
+                path.chmod(0o600)
+        except Exception:  # noqa: BLE001
+            return False
+        self._log("登录态已保存到本地")
+        return True
+
+    def restore_state(self) -> bool:
+        """启动时把上次保存的 cookie 注入当前上下文。"""
+        if self._context is None:
+            return False
+        path = self._state_path()
+        if not path.exists():
+            return False
+        try:
+            state = json.loads(path.read_text(encoding="utf-8"))
+        except Exception:  # noqa: BLE001
+            return False
+        cookies = state.get("cookies") or []
+        if cookies:
+            with contextlib.suppress(Exception):
+                self._context.add_cookies(cookies)
+                self._log("已恢复上次的登录态")
+        return True
+
     def close(self) -> None:
         if self._context is not None:
+            with contextlib.suppress(Exception):
+                self.save_state()
             with contextlib.suppress(Exception):
                 self._context.close()
             self._context = None

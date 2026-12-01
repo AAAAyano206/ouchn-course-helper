@@ -17,7 +17,8 @@ from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 from typing import Callable, List, Optional
 
-from . import __version__, config, credentials, login, player, portal, progress
+from . import __version__, config, credentials, login, player, portal, progress, session_store
+from .api import APIError, OuchnAPI
 from .browser import BrowserError, BrowserSession
 from .endpoints import PORTAL_BASE
 
@@ -151,14 +152,16 @@ class App(tk.Tk):
         ttk.Button(toolbar, text="导出 Markdown", command=lambda: self.on_export("md")).pack(side="left")
         ttk.Button(toolbar, text="实验性：自动翻章", command=self.on_autoplay).pack(side="right")
 
-        columns = ("title", "progress", "detail")
+        columns = ("title", "status", "watch", "detail")
         self.tree = ttk.Treeview(course_frame, columns=columns, show="headings", height=12)
         self.tree.heading("title", text="课程")
-        self.tree.heading("progress", text="进度")
-        self.tree.heading("detail", text="备注")
-        self.tree.column("title", width=360, anchor="w")
-        self.tree.column("progress", width=90, anchor="center")
-        self.tree.column("detail", width=420, anchor="w")
+        self.tree.heading("status", text="状态")
+        self.tree.heading("watch", text="观看进度")
+        self.tree.heading("detail", text="详情")
+        self.tree.column("title", width=300, anchor="w")
+        self.tree.column("status", width=90, anchor="center")
+        self.tree.column("watch", width=110, anchor="center")
+        self.tree.column("detail", width=430, anchor="w")
         scrollbar = ttk.Scrollbar(course_frame, orient="vertical", command=self.tree.yview)
         self.tree.configure(yscrollcommand=scrollbar.set)
         self.tree.pack(side="left", fill="both", expand=True, padx=(8, 0), pady=(0, 8))
@@ -212,7 +215,11 @@ class App(tk.Tk):
         for item in self.tree.get_children():
             self.tree.delete(item)
         for course in snapshot.courses:
-            self.tree.insert("", "end", values=(course.title, course.percent_text(), course.detail))
+            self.tree.insert(
+                "",
+                "end",
+                values=(course.title, course.percent_text(), course.watch or "-", course.detail),
+            )
 
     def _set_busy(self, busy: bool) -> None:
         self.status_var.set("处理中…" if busy else self.status_var.get())
@@ -271,23 +278,34 @@ class App(tk.Tk):
 
     def on_check_login(self) -> None:
         def job() -> None:
-            session = self.worker.ensure_session()
-            ok = login.probe_login(session)
-            self.worker.log("当前状态：%s" % ("已登录" if ok else "未登录或登录已过期"))
-            self.ui_queue.put(("status", "已登录" if ok else "未登录"))
+            token = session_store.load_token()
+            if not token:
+                self.worker.log("当前状态：未登录（先点「登录」）")
+                self.ui_queue.put(("status", "未登录"))
+                return
+            try:
+                info = OuchnAPI(token).user_info()
+                name = info.get("name") or info.get("username") or "?"
+                self.worker.log("当前状态：已登录（%s）" % name)
+                self.ui_queue.put(("status", "已登录：%s" % name))
+            except APIError as exc:
+                self.worker.log("登录态不可用：%s" % exc)
+                self.ui_queue.put(("status", "登录态失效"))
 
         self.worker.submit(job)
 
     def on_refresh(self) -> None:
         def job() -> None:
-            session = self.worker.ensure_session()
-            self.worker.log("开始抓取课程列表…")
-            snapshot = portal.fetch_courses(session, on_log=self.worker.log)
+            token = session_store.load_token()
+            if not token:
+                self.worker.log("本地没有登录态，请先点「登录」完成一次登录")
+                self.ui_queue.put(("status", "未登录"))
+                return
+            self.worker.log("开始读取课程列表（接口）…")
+            snapshot = portal.fetch_courses(token=token, on_log=self.worker.log)
             if snapshot.courses:
                 self.ui_queue.put(("courses", snapshot))
-                self.worker.log(progress.format_report(snapshot))
-            else:
-                self.worker.log(progress.format_report(snapshot))
+            self.worker.log(progress.format_report(snapshot))
 
         self.worker.submit(job)
 

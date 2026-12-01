@@ -18,6 +18,7 @@ import time
 from dataclasses import dataclass
 from typing import Callable, Optional
 
+from . import session_store
 from .endpoints import LOGIN_HOSTS, PASSPORT_BASE, PORTAL_BASE, SESSION_ENTRY, is_login_url
 
 log = logging.getLogger(__name__)
@@ -104,13 +105,11 @@ def is_logged_in(page, context=None) -> bool:
     except Exception:  # noqa: BLE001
         return False
 
-    # 信号 1：已经离开登录域，进了门户/学习网
-    if "syxy.ouchn.cn" in url and not is_login_url(url):
-        return True
-    if "lms.ouchn.cn" in url and "login" not in url:
-        return True
+    # 还在登录/授权页，一律不算（否则跳转过程中的 passport 页会被误判）
+    if is_login_url(url):
+        return False
 
-    # 信号 2：本地有平台签发的 token cookie（只看 ouchn 域，避免被别的站点误伤）
+    # 信号 1：本地有平台签发的 token cookie（只看 ouchn 域，避免被别的站点误伤）
     try:
         cookies = context.cookies() if context is not None else page.context.cookies()
         for cookie in cookies:
@@ -123,10 +122,18 @@ def is_logged_in(page, context=None) -> bool:
     except Exception:  # noqa: BLE001
         pass
 
-    # 信号 3：页面上出现登录后才有的入口
+    # 信号 2：页面上出现登录后才有的入口
     try:
-        content = (page.content() or "")[:400000]
-        if "退出登录" in content:
+        if page.locator("text=退出登录").count() > 0:
+            return True
+    except Exception:  # noqa: BLE001
+        pass
+
+    # 信号 3：进了只有登录后才会去的业务页（管理端/学习空间）
+    if "manage.syxy.ouchn.cn" in url:
+        return True
+    try:
+        if "lms.ouchn.cn" in url and "login" not in url:
             return True
     except Exception:  # noqa: BLE001
         pass
@@ -176,9 +183,13 @@ def login_with_form(
     password: str,
     on_log: Optional[Callable[[str], None]] = None,
     timeout: int = 300,
-    auto_click: bool = True,
+    auto_click: bool = False,
 ) -> LoginState:
-    """程序内登录：自动填表、尝试点一次登录，验证码留给用户。"""
+    """程序内登录：只把账号密码填好，**不自动提交**，点「登录」由用户完成。
+
+    平台对「自动提交登录」比较敏感（出现过「不合规操作」风控提示），
+    所以默认把最后一步交回给用户，只帮他省掉打字。
+    """
     log_fn = on_log or (lambda _m: None)
     page = open_login_page(session, log_fn)
     if account:
@@ -190,9 +201,13 @@ def login_with_form(
                 log_fn("已自动点击「登录」；如果出现滑块或错误提示，请手动处理")
             else:
                 log_fn("没找到登录按钮，请手动点击")
+        else:
+            log_fn("账号密码已填好，请你在浏览器窗口里点「登录」并完成验证码")
     else:
         log_fn("请手动输入账号密码并登录")
     state = wait_for_login(page, session.context, timeout=timeout)
+    if state.logged_in:
+        session_store.persist_from_session(session, account)
     log_fn(state.message)
     return state
 
@@ -207,6 +222,8 @@ def login_manual(
     page = open_login_page(session, log_fn)
     log_fn("请在这个浏览器窗口里手动登录（账号密码、滑块都由你来）")
     state = wait_for_login(page, session.context, timeout=timeout)
+    if state.logged_in:
+        session_store.persist_from_session(session, account)
     log_fn(state.message)
     return state
 

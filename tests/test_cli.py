@@ -1,6 +1,8 @@
 import subprocess
 import sys
 
+from ouchn_helper import __version__
+
 
 def test_version():
     out = subprocess.run(
@@ -9,7 +11,7 @@ def test_version():
         capture_output=True,
         text=True,
     )
-    assert "ouchn-course-helper 0.1.0" in out.stdout
+    assert "ouchn-course-helper %s" % __version__ in out.stdout
 
 
 def test_help_lists_modes():

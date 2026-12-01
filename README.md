@@ -1,129 +1,132 @@
-# ouchn-course-helper
+# 国开实验学院 · 网课进度助手
 
-国家开放大学实验学院（syxy.ouchn.cn）网课进度助手：**安全登录、进度汇总、自动播放辅助**。它用真实浏览器登录你自己的账号，把每门课的真实进度整理成一张表；需要时按顺序播放已学过的视频——不伪造任何观看记录，也不替你答题。
+登录一次，把「国家开放大学实验学院学生空间」（`student.syxy.ouchn.cn`）里的直播课（含回放）进度一次性汇总出来，随时导出 CSV / Markdown。
 
 <p align="center">
-  <a href="https://github.com/AAAAyano206/ouchn-course-helper/actions/workflows/test.yml"><img alt="test" src="https://github.com/AAAAyano206/ouchn-course-helper/actions/workflows/test.yml/badge.svg"></a>
-  <a href="https://github.com/AAAAyano206/ouchn-course-helper/actions/workflows/release.yml"><img alt="release" src="https://img.shields.io/github/v/release/AAAAyano206/ouchn-course-helper"></a>
-  <a href="https://github.com/AAAAyano206/ouchn-course-helper/blob/main/LICENSE"><img alt="license" src="https://img.shields.io/github/license/AAAAyano206/ouchn-course-helper"></a>
+  <img alt="Python" src="https://img.shields.io/badge/python-3.9%2B-blue">
+  <img alt="Platform" src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS-lightgrey">
+  <a href="https://github.com/AAAAyano206/ouchn-course-helper/actions/workflows/test.yml"><img alt="Tests" src="https://github.com/AAAAyano206/ouchn-course-helper/actions/workflows/test.yml/badge.svg"></a>
+  <a href="https://github.com/AAAAyano206/ouchn-course-helper/releases"><img alt="Release" src="https://img.shields.io/github/v/release/AAAAyano206/ouchn-course-helper"></a>
+  <a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/license-MIT-green"></a>
 </p>
 
-> 只做自己账号的正常学习辅助。使用前请确认你所在教学点的规定，风险自负。
+![界面预览](docs/images/gui.png)
 
-## 特性
+## 这个工具做什么
 
-- **两种登录方式**：程序内自动填表（验证码仍由你完成），或在浏览器里登录一次，登录态自动复用
-- **凭证不落盘**：密码只存进系统钥匙串（Windows 凭据管理器），绝不明文写进配置或代码
-- **进度汇总**：课程名、完成百分比、详情，支持导出 CSV / Markdown
-- **自动播放辅助**：按顺序播放章节，遇到验证码、弹题、人脸核验就停并把控制权交还给你
-- **开箱即用的 exe**：Release 里带 Windows 打包版，不用装 Python
+- **登录一次，复用七天**：在程序里填账号密码、你自己过验证码；登录成功后把 token 存在本地，下次点「刷新进度」不用再登。
+- **进度一览**：把直播课（含回放）按课程列出来，带状态（已完成 / 未完成）、观看进度、上课时间、授课老师。
+- **一键导出**：CSV（Excel 直接打开）或 Markdown，完整报告含数据来源和统计时间。
+- **凭证不落明文**：密码可交给系统凭据管理器（Windows 凭据管理器 / macOS 钥匙串）。
+
+它**不**做什么：不伪造观看时长、不绕过验证码、不代替你听课。详见下文「安全边界」。
+
+## 它是怎么工作的
+
+学生空间的前端内置了 `disable-devtool`：只要检测到开发者工具（包括自动化工具的调试连接），就用 `document.write` 把整页重写成「不合规操作，系统将自动关闭退出！」。所以**靠页面抓取是走不通的**——本工具一条数据都不从页面 DOM 读。
+
+它直接调用学生空间自己的后端接口，带上登录后拿到的 `Authorization: Bearer <token>`。这些接口就是网页本身在用的接口，返回 JSON，干净、稳定、不触发任何前端检测。
+
+```
+登录页 → 你过验证码 → 拿到 token（cookie）
+       → 存到 ~/Library/Application Support/ouchn-course-helper/session.json（600 权限）
+刷新进度 → GET /api/teaching/liveClassStudents/studentSpace/liveLessons/page
+        → 解析课程 + 完成状态 → 汇总 / 导出
+```
 
 ## 安装
 
 ### Windows 一键版（推荐）
 
-1. 到 [Releases](https://github.com/AAAAyano206/ouchn-course-helper/releases) 下载 `ouchn-course-helper-windows-x64.zip`
-2. 解压到任意目录（**不要放在只读目录，也不要在压缩包里直接双击**）
-3. 双击 `ouchn-course-helper.exe`
+到 [Releases](https://github.com/AAAAyano206/ouchn-course-helper/releases) 下载 `ouchn-course-helper-windows-x64.zip`，解压到任意目录，双击 `ouchn-course-helper.exe`。
 
-Windows 10/11 自带 Edge，程序会直接调用它，不需要额外装浏览器。
+不需要装 Python，Playwright 的浏览器驱动已经打进包里。
 
 ### 从源码安装
 
 ```bash
 git clone git@github.com:AAAAyano206/ouchn-course-helper.git
 cd ouchn-course-helper
-uv venv .venv && uv pip install -e ".[dev]"
+python -m venv .venv
+source .venv/bin/activate        # Windows: .venv\Scripts\activate
+pip install -e .
 ```
 
-需要本机有 Edge 或 Chrome；没有的话先 `playwright install chromium` 装一个。
+登录那一步需要浏览器：装好依赖后运行一次 `playwright install chromium`。
 
-## 使用
+## 快速开始
 
-### 图形界面
+1. 打开程序（双击 exe，或命令行 `ouchn-course-helper`）。
+2. 填学号密码 → 点「程序内登录」；弹出的浏览器窗口里**你自己**完成滑块验证码，然后点「登录」。
+3. 登录成功后，点「刷新进度」，课程就列出来了。
+4. 想存档就点「导出 CSV」或「导出 Markdown」。
+
+下次再打开，直接点「刷新进度」就行——token 还在。
+
+## 命令行
 
 ```bash
-.venv/bin/python -m ouchn_helper
+ouchn-course-helper --cli --export csv              # 拉进度并导出 CSV
+ouchn-course-helper --cli --login form              # 只登录（填表，等你过验证码）
+ouchn-course-helper --cli --login check             # 看本地 token 还能不能用
+ouchn-course-helper --cli --export md -o ~/Desktop  # 指定导出目录
 ```
 
-或者在 Windows 上双击 exe。
+完整参数：`ouchn-course-helper --help`。
 
-1. 在「账号」「密码」里填写，勾选「记住密码」，点 **「程序内登录」**
-2. 浏览器窗口里完成滑块/验证码，登录成功后程序自动刷新课程进度
-3. 课程列表显示课程名、完成百分比、详情
-4. 点「导出 CSV」或「导出 Markdown」保存报告
+## 数据存在哪
 
-详细步骤（含常见故障）见 [docs/使用说明.md](docs/使用说明.md)。
-
-### 命令行
-
-```bash
-# 汇总进度并导出
-ouchn-course-helper --cli --login form --export csv --output-dir ./out
-
-# 只看登录状态
-ouchn-course-helper --cli --login check
-
-# 实验性的自动播放辅助（默认关闭，需显式开启）
-ouchn-course-helper --cli --login manual --autoplay
-```
-
-## 登录方式说明
-
-| 方式 | 做什么 | 适合谁 |
+| 内容 | 位置 | 说明 |
 | --- | --- | --- |
-| `form`（程序内登录） | 自动填用户名密码并点登录，滑块/验证码由你手动完成 | 大多数人 |
-| `manual`（浏览器登录） | 打开登录页，你完全手动登录，之后复用登录态 | 不想让程序碰密码的人 |
-| `check` | 只检查当前保存的登录态是否还有效 | 排查问题 |
+| 登录 token | `session.json`（600 权限） | 只在本机，7 天左右过期 |
+| 浏览器 profile | `profile/` | 仅登录时用 |
+| 密码 | 系统凭据管理器 | 不开「记住密码」就不存 |
+| 导出的报告 | 你选的目录 | CSV / Markdown |
 
-登录态保存在本地浏览器 profile 目录里，**不会上传到任何地方**。
+目录：Windows `%APPDATA%\ouchn-course-helper`，macOS `~/Library/Application Support/ouchn-course-helper`。
 
-## 数据与隐私
+## 安全边界
 
-| 数据 | 存放位置 | 说明 |
-| --- | --- | --- |
-| 密码 | 系统钥匙串（Windows 凭据管理器） | 仅在勾选「记住密码」时保存，可随时在系统设置里删除 |
-| 登录态 | `%APPDATA%\ouchn-course-helper\profile\` | 浏览器 cookie，删掉即退出登录 |
-| 设置 | `%APPDATA%\ouchn-course-helper\settings.json` | 不含密码 |
-| 页面快照 | `%APPDATA%\ouchn-course-helper\dump\` | 仅在解析失败时生成，用于排查问题 |
+本工具只做「读」，不做「写」：
 
-本工具没有服务器，不会上传任何学习数据。想彻底清理，删掉 `%APPDATA%\ouchn-course-helper` 整个目录即可。
+- ✅ **A · 默认**：登录、读取直播课列表与完成状态、汇总导出。不产生任何学习记录。
+- ⚠️ **B · 可选**：浏览器里帮你把课打开（「实验性：自动翻章」），播放与否由平台自己判定。默认关闭。
+- ❌ **C · 不提供**：伪造观看时长、绕过验证码、自动答题、多账号并发。
+
+平台前端弹出的「不合规操作」是**防调试**提示，不是封号，也不代表你违纪；但频繁触发确实会记录行为，所以本工具一律直连接口，不碰页面。
 
 ## 常见问题
 
-**打开就闪退 / 没有窗口？**
-看 `%APPDATA%\ouchn-course-helper-crash.log`。
+**Q：提示「登录态失效」怎么办？**
+重新点「程序内登录」或「去浏览器登录」即可，token 过期是正常的。
 
-**提示找不到浏览器？**
-装一个 [Microsoft Edge](https://www.microsoft.com/edge)，或在命令行用 `--channel chrome` 指定 Chrome。
+**Q：能刷录播网课吗？**
+当前版本只覆盖「直播课（含回放）」，也就是学生空间课程页里那些直播班。录播课程不在这个接口里。
 
-**登录成功但课程列表是空的？**
-平台改版了。把 `%APPDATA%\ouchn-course-helper\dump\` 里最新的文件发到 issue，我会更新解析规则。
+**Q：导出的 CSV 中文乱码？**
+本工具导出的是 UTF-8 with BOM，Excel 能直接打开。如果用其他软件，记得选 UTF-8。
 
-**自动播放会不会被判违规？**
-不会伪造进度，播放速度保持正常，遇到验证就停。但平台规则以你所在教学点为准，用之前先确认。
+**Q：装 Python 嫌麻烦？**
+用 Releases 里的 Windows 压缩包，双击即用。
+
+## 免责声明
+
+本项目是个人学习辅助工具，与国开实验学院官方无关。它只读取你自己的学习数据，不伪造任何学习记录。使用前请确认不违反学校的相关规定；因使用产生的任何后果由使用者自行承担。
 
 ## 开发
 
 ```bash
-uv venv .venv && uv pip install -e ".[dev]"
-.venv/bin/python -m pytest -q
+pip install -e ".[dev]"
+python -m pytest -q
 ```
 
-打包 Windows exe 由 `release.yml` 在 `windows-latest` 上完成（PyInstaller，onedir 模式）。
-
-## 发版
-
-1. 改 `pyproject.toml` 和 `ouchn_helper/__init__.py` 的版本号
-2. 在 `CHANGELOG.md` 里加一段 `## vX.Y.Z — 日期`
-3. 提交并推送 main，然后打 tag：
+打包 Windows exe：
 
 ```bash
-git tag -a v0.2.0 -m "v0.2.0" && git push origin v0.2.0
+pip install pyinstaller
+pyinstaller packaging/ouchn-helper.spec --noconfirm
 ```
-
-`release.yml` 会校验 tag 与版本号一致，跑测试，构建 wheel/sdist 与 Windows exe，并创建 Release。
 
 ## License
 
-MIT，见 [LICENSE](LICENSE)。
+[MIT](LICENSE)
