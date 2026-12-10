@@ -1,10 +1,14 @@
 """登录流程。
 
-平台登录链：门户 `/syxy-api/admin/oauth2/ssoLogin/webLogin`
-→ 302 到 passport 统一登录（页面带极验 v4 人机验证）
-→ oauth2 authorize → 回跳门户。
+平台登录链：`passport.syxy.ouchn.cn/login?client_id=student&redirect_uri=.../student`
+→ 统一登录页（页面可能带极验 v4 人机验证）
+→ oauth2 authorize → 回跳 `student.syxy.ouchn.cn`（真正有直播课的那套系统）。
 
-极验滑块只能由真人完成，所以本程序的做法是：
+注意：早期用的是门户入口 `syxy-api/admin/oauth2/ssoLogin/webLogin`（client_id=admin），
+登录后落在 manage 域，再跳转就会被平台判成「不合规操作，系统将自动关闭退出」。
+学生端必须走 client_id=student 这条。
+
+极验验证码只能由真人完成，所以本程序的做法是：
 1. 用真实浏览器打开登录页；
 2. 尽量帮用户把账号密码填好；
 3. 把「过验证 + 点登录」留给用户；
