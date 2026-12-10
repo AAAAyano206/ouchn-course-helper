@@ -19,7 +19,7 @@ from dataclasses import dataclass
 from typing import Callable, Optional
 
 from . import session_store
-from .endpoints import LOGIN_HOSTS, PASSPORT_BASE, PORTAL_BASE, SESSION_ENTRY, is_login_url
+from .endpoints import LOGIN_HOSTS, PASSPORT_BASE, PORTAL_BASE, SESSION_ENTRY, STUDENT_LOGIN, is_login_url
 
 log = logging.getLogger(__name__)
 
@@ -167,7 +167,7 @@ def open_login_page(session, on_log: Optional[Callable[[str], None]] = None) -> 
     log_fn = on_log or (lambda _m: None)
     page = session.page()
     log_fn("正在打开统一登录页…")
-    page.goto(SESSION_ENTRY, wait_until="domcontentloaded", timeout=60000)
+    page.goto(STUDENT_LOGIN, wait_until="domcontentloaded", timeout=60000)
     # 等 SPA 渲染出表单
     try:
         page.wait_for_load_state("networkidle", timeout=15000)

@@ -1,5 +1,18 @@
 # Changelog
 
+## v0.2.1 — 2026-12-10
+
+修一个会让登录直接走错门的问题。
+
+- **登录入口换成学生空间那条**：之前用的是门户入口
+  `syxy-api/admin/oauth2/ssoLogin/webLogin`（`client_id=admin`），登录完落在 `manage.syxy.ouchn.cn`，
+  再跳转就触发「不合规操作，系统将自动关闭退出！」。
+  现在改为
+  `passport.syxy.ouchn.cn/login?client_id=student&redirect_uri=.../student`，
+  登录后直接带 code 回到 `student.syxy.ouchn.cn`，这是真正有直播课的那套系统。
+- `endpoints.py` 新增 `STUDENT_HOST`、`STUDENT_LOGIN` 常量，以后平台改版只改这里
+- 已登录域名判定补上 `student.syxy.ouchn.cn`
+
 ## v0.2.0 — 2026-12-01
 
 把「刷课」这件事做到半自动：程序负责找地址、开窗口、盯完成状态，播放与验证码仍由平台和你本人完成。
